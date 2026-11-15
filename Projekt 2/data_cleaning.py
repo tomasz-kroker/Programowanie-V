@@ -1,9 +1,8 @@
 from dataclasses import dataclass, field
 from datetime import datetime
-
-import pandas as pd
 from pandas.api.types import is_numeric_dtype
 
+import pandas as pd
 
 @dataclass
 class DataSession:
