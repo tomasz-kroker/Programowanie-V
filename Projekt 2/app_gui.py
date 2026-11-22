@@ -6,6 +6,10 @@ from tkinter import ttk, filedialog, messagebox
 from data_cleaning import DataSession
 from data_profile import generate_profile
 from csv_loader import load_csv_file
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+from data_visualization import create_plot
+from pathlib import Path
+from data_export import export_results
 
 
 class DataQualityApp:
@@ -15,10 +19,12 @@ class DataQualityApp:
         self.root.title("Studio jakości i wizualizacji danych")
         self.root.geometry("1100x700")
         self.root.minsize(800, 500)
-
+        self.root.state("zoomed")
         self.session = None
+        self.chart_canvas = None
 
         self.create_widgets()
+
 
     def create_widgets(self):
         header = ttk.Frame(self.root, padding=10)
@@ -46,6 +52,19 @@ class DataQualityApp:
             state="disabled"
         )
         self.reset_button.pack(side="left", padx=5)
+
+        self.export_results_button = ttk.Button(
+            toolbar,
+            text="Eksport wyników",
+            command=self.export_results_gui,
+            state="disabled"
+        )
+
+        self.export_results_button.pack(
+            side="left",
+            padx=5
+        )
+
 
         self.duplicates_button = ttk.Button(
             toolbar,
@@ -247,10 +266,11 @@ class DataQualityApp:
             padding=15
         )
         chart_frame.pack(
-            fill="x",
-            padx=15,
-            pady=15
-        )
+            side="left",
+            fill="y",
+            padx=10,
+            pady=10
+            )
 
         ttk.Label(
             chart_frame,
@@ -320,7 +340,44 @@ class DataQualityApp:
             chart_frame,
             text="Sprawdź parametry",
             command=self.validate_chart_gui
-        ).grid(row=4, column=0, columnspan=2, pady=15)
+        ).grid(row=4, column=0, padx=5, pady=15)
+
+        ttk.Button(
+            chart_frame,
+            text="Generuj wykres",
+            command=self.generate_chart_gui
+        ).grid(row=4, column=1, padx=5, pady=15)
+
+        ttk.Label(
+            chart_frame,
+            text="Format zapisu:"
+        ).grid(row=5, column=0, padx=5, pady=8, sticky="w")
+
+        self.export_format_var = tk.StringVar(value="png")
+
+        self.export_format_combo = ttk.Combobox(
+            chart_frame,
+            textvariable=self.export_format_var,
+            values=["png", "pdf", "svg"],
+            state="readonly",
+            width=20
+        )
+        self.export_format_combo.grid(
+            row=5, column=1, padx=5, pady=8
+        )
+
+        self.export_chart_button = ttk.Button(
+            chart_frame,
+            text="Zapisz wykres",
+            command=self.export_chart_gui,
+            state="disabled"
+        )
+        self.export_chart_button.grid(
+            row=6,
+            column=0,
+            columnspan=2,
+            pady=10
+        )
 
         self.chart_info = ttk.Label(
             chart_tab,
@@ -329,6 +386,18 @@ class DataQualityApp:
         )
         self.chart_info.pack(anchor="w")
 
+        self.chart_plot_frame = ttk.Frame(
+            chart_tab,
+            padding=10
+        )
+
+        self.chart_plot_frame.pack(
+            side="left",
+            fill="both",
+            expand=True,
+            padx=10,
+            pady=5
+        )
 
         self.status = tk.StringVar(value="Gotowy")
 
@@ -385,6 +454,7 @@ class DataQualityApp:
             self.reset_button.config(state="normal")
             self.duplicates_button.config(state="normal")
             self.fill_button.config(state="normal")
+            self.export_results_button.config(state="normal")
 
             self.status.set(f"Wczytano plik: {path}")
 
@@ -466,8 +536,12 @@ class DataQualityApp:
             )
 
         self.update_history_table()
-
         self.update_chart_controls()
+        self.clear_chart()
+
+        self.chart_info.config(
+            text="Wybierz parametry i wygeneruj wykres."
+        )
     
     def remove_duplicates_gui(self):
         if self.session is None:
@@ -845,6 +919,219 @@ class DataQualityApp:
             messagebox.showerror(
                 "Błąd parametrów",
                 str(error)
+            )
+
+        
+    def generate_chart_gui(self):
+        if self.session is None:
+            messagebox.showwarning(
+                "Brak danych",
+                "Najpierw wczytaj plik CSV."
+            )
+            return
+
+        chart_type = self.chart_type_var.get()
+        x = self.chart_x_var.get()
+
+        if chart_type in ("scatter", "bar"):
+            y = self.chart_y_var.get()
+        else:
+            y = None
+
+        title = self.chart_title_var.get().strip()
+
+        if not x:
+            messagebox.showerror(
+                "Błąd",
+                "Wybierz kolumnę X."
+            )
+            return
+
+        try:
+            fig = create_plot(
+                self.session.current,
+                chart_type,
+                x,
+                y,
+                title if title else None
+            )
+
+            self.clear_chart()
+
+            self.chart_plot_frame.update_idletasks()
+
+            width = max(
+                self.chart_plot_frame.winfo_width() - 20,
+                300
+            )
+
+            height = max(
+                self.chart_plot_frame.winfo_height() - 20,
+                250
+            )
+
+            fig.set_size_inches(
+                width / fig.dpi,
+                height / fig.dpi
+            )
+
+            fig.tight_layout()
+
+
+            self.chart_canvas = FigureCanvasTkAgg(
+                fig,
+                master=self.chart_plot_frame
+            )
+
+            self.chart_canvas.draw()
+
+            self.chart_canvas.get_tk_widget().pack(
+                fill="both",
+                expand=True
+            )
+
+            self.export_chart_button.config(state="normal")
+
+            self.chart_info.config(
+                text=f"Wygenerowano wykres: {chart_type}"
+            )
+
+            self.status.set(
+                "Wykres został wygenerowany."
+            )
+
+        except (ValueError, TypeError) as error:
+            messagebox.showerror(
+                "Błąd generowania wykresu",
+                str(error)
+            )
+
+
+    def clear_chart(self):
+        if self.chart_canvas is not None:
+            self.chart_canvas.get_tk_widget().destroy()
+            self.chart_canvas.figure.clear()
+            self.chart_canvas = None
+
+        self.export_chart_button.config(state="disabled")
+
+
+    def export_chart_gui(self):
+        if self.chart_canvas is None:
+            messagebox.showwarning(
+                "Brak wykresu",
+                "Najpierw wygeneruj wykres."
+            )
+            return
+
+        extension = self.export_format_var.get()
+
+        if extension not in ("png", "pdf", "svg"):
+            messagebox.showerror(
+                "Błąd",
+                "Nieobsługiwany format pliku."
+            )
+            return
+
+        file_path = filedialog.asksaveasfilename(
+            title="Zapisz wykres",
+            defaultextension=f".{extension}",
+            filetypes=[
+                (f"Plik {extension.upper()}", f"*.{extension}")
+            ]
+        )
+
+        if not file_path:
+            return
+
+        try:
+            fig = self.chart_canvas.figure
+
+            fig.savefig(
+                file_path,
+                format=extension,
+                dpi=200,
+                bbox_inches="tight"
+            )
+
+            self.status.set(
+                f"Zapisano wykres: {file_path}"
+            )
+
+            messagebox.showinfo(
+                "Eksport wykresu",
+                "Wykres został zapisany pomyślnie."
+            )
+
+        except (OSError, ValueError) as error:
+            messagebox.showerror(
+                "Błąd eksportu",
+                f"Nie udało się zapisać wykresu.\n\n{error}"
+            )
+
+
+    def export_results_gui(self):
+        if self.session is None:
+            messagebox.showwarning(
+                "Brak danych",
+                "Najpierw wczytaj plik CSV."
+            )
+            return
+
+        folder = filedialog.askdirectory(
+            title="Wybierz folder do zapisu wyników"
+        )
+
+        if not folder:
+            return
+
+        filenames = [
+            "cleaned.csv",
+            "profil_przed.csv",
+            "profil_po.csv",
+            "historia_zmian.csv"
+        ]
+
+        existing = [
+            name for name in filenames
+            if (Path(folder) / name).exists()
+        ]
+
+        if existing:
+            confirm = messagebox.askyesno(
+                "Nadpisywanie plików",
+                "Następujące pliki już istnieją:\n\n"
+                + "\n".join(existing)
+                + "\n\nCzy chcesz je nadpisać?"
+            )
+
+            if not confirm:
+                return
+
+        try:
+            exported_files = export_results(
+                self.session,
+                folder
+            )
+
+            filenames_text = "\n".join(
+                path.name for path in exported_files
+            )
+
+            self.status.set(
+                "Wyeksportowano dane i raporty."
+            )
+
+            messagebox.showinfo(
+                "Eksport zakończony",
+                "Pomyślnie zapisano pliki:\n\n"
+                + filenames_text
+            )
+
+        except (OSError, ValueError) as error:
+            messagebox.showerror(
+                "Błąd eksportu",
+                f"Nie udało się zapisać wyników.\n\n{error}"
             )
 
     def reset_data(self):

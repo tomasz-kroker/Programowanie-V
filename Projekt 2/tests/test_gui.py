@@ -1,7 +1,8 @@
 import unittest
 import tkinter as tk
 import pandas as pd
-
+import tempfile
+from pathlib import Path
 from tkinter import ttk
 from app_gui import DataQualityApp
 from data_cleaning import DataSession
@@ -246,7 +247,94 @@ class TestGUI(unittest.TestCase):
             self.app.session,
             previous_session
         )
+    
+    def test_generate_chart(self):
+        self.app.chart_type_var.set("histogram")
+        self.app.update_chart_controls()
+        self.app.chart_x_var.set("MedInc")
 
+        self.app.generate_chart_gui()
+
+        self.assertIsNotNone(self.app.chart_canvas)
+
+        self.assertEqual(
+            str(self.app.export_chart_button.cget("state")),
+            "normal"
+        )
+
+        self.app.clear_chart()
+
+        self.assertIsNone(self.app.chart_canvas)
+
+        self.assertEqual(
+            str(self.app.export_chart_button.cget("state")),
+            "disabled"
+        )
+
+    def test_export_chart_gui(self):
+        self.app.chart_type_var.set("histogram")
+        self.app.update_chart_controls()
+        self.app.chart_x_var.set("MedInc")
+
+        self.app.generate_chart_gui()
+
+        with tempfile.TemporaryDirectory() as folder:
+            for extension in ("png", "pdf", "svg"):
+                with self.subTest(format=extension):
+                    path = Path(folder) / f"wykres.{extension}"
+
+                    self.app.export_format_var.set(extension)
+
+                    with (
+                        patch(
+                            "app_gui.filedialog.asksaveasfilename",
+                            return_value=str(path)
+                        ),
+                        patch("app_gui.messagebox.showinfo")
+                    ):
+                        self.app.export_chart_gui()
+
+                    self.assertTrue(path.is_file())
+                    self.assertGreater(path.stat().st_size, 0)
+
+    def test_export_without_chart(self):
+        self.assertIsNone(self.app.chart_canvas)
+
+        with patch("app_gui.messagebox.showwarning") as warning:
+            self.app.export_chart_gui()
+
+        warning.assert_called_once()
+
+    def test_invalid_chart_generation(self):
+        self.app.chart_type_var.set("scatter")
+        self.app.update_chart_controls()
+
+        self.app.chart_x_var.set("MedInc")
+        self.app.chart_y_var.set("MedInc")
+
+        with patch("app_gui.messagebox.showerror") as error:
+            self.app.generate_chart_gui()
+
+        error.assert_called_once()
+        self.assertIsNone(self.app.chart_canvas)
+
+    def test_chart_cleared_after_reset(self):
+        self.app.chart_type_var.set("histogram")
+        self.app.update_chart_controls()
+        self.app.chart_x_var.set("MedInc")
+
+        self.app.generate_chart_gui()
+
+        self.assertIsNotNone(self.app.chart_canvas)
+
+        self.app.reset_data()
+
+        self.assertIsNone(self.app.chart_canvas)
+
+        self.assertEqual(
+            str(self.app.export_chart_button.cget("state")),
+            "disabled"
+        )
 
 if __name__ == "__main__":
     unittest.main()
