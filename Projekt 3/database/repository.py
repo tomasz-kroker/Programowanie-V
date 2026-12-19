@@ -11,6 +11,7 @@ class NoteRepository:
     def connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.db_path)
         connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
         return connection
 
     def initialize(self) -> None:
@@ -23,6 +24,19 @@ class NoteRepository:
                         content TEXT NOT NULL CHECK(length(trim(content)) > 0),
                         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                """)
+
+                connection.execute("""
+                    CREATE TABLE IF NOT EXISTS ai_results (
+                        note_id INTEGER NOT NULL,
+                        operation TEXT NOT NULL,
+                        result TEXT NOT NULL,
+                        model TEXT NOT NULL,
+                        generated_at TEXT NOT NULL,
+                        PRIMARY KEY (note_id, operation),
+                        FOREIGN KEY (note_id) REFERENCES notes(id)
+                            ON DELETE CASCADE
                     )
                 """)
 
@@ -76,3 +90,29 @@ class NoteRepository:
             """, (pattern, pattern)).fetchall()
 
             return [Note(**dict(row)) for row in rows]
+
+    def save_ai_result(
+        self, note_id: int, operation: str,
+        result: str, model: str, generated_at: str
+    ) -> None:
+        with closing(self.connect()) as connection:
+            with connection:
+                connection.execute("""
+                    INSERT INTO ai_results
+                        (note_id, operation, result, model, generated_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(note_id, operation)
+                    DO UPDATE SET
+                        result = excluded.result,
+                        model = excluded.model,
+                        generated_at = excluded.generated_at
+                """, (note_id, operation, result, model, generated_at))
+
+    def get_ai_result(self, note_id: int, operation: str) -> dict | None:
+        with closing(self.connect()) as connection:
+            row = connection.execute("""
+                SELECT * FROM ai_results
+                WHERE note_id = ? AND operation = ?
+            """, (note_id, operation)).fetchone()
+
+            return dict(row) if row else None

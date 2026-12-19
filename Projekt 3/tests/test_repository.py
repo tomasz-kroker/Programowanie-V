@@ -97,6 +97,66 @@ class TestNoteRepository(unittest.TestCase):
 
         self.assertEqual(repository.get(note_id).title, "Tytuł")
 
+    def test_save_ai_result(self):
+        note_id = self.repository.add("Python", "Treść")
+
+        self.repository.save_ai_result(
+            note_id, "summary", "Streszczenie",
+            "qwen2.5:3b", "2026-12-19 19:00:00"
+        )
+
+        result = self.repository.get_ai_result(note_id, "summary")
+
+        self.assertEqual(result["result"], "Streszczenie")
+        self.assertEqual(result["model"], "qwen2.5:3b")
+        self.assertEqual(
+            result["generated_at"], "2026-12-19 19:00:00"
+        )
+
+    def test_update_ai_result(self):
+        note_id = self.repository.add("Python", "Treść")
+
+        self.repository.save_ai_result(
+            note_id, "summary", "Pierwszy wynik",
+            "qwen2.5:3b", "2026-12-19 19:00:00"
+        )
+
+        self.repository.save_ai_result(
+            note_id, "summary", "Nowy wynik",
+            "qwen2.5:3b", "2026-12-19 19:01:00"
+        )
+
+        result = self.repository.get_ai_result(note_id, "summary")
+        self.assertEqual(result["result"], "Nowy wynik")
+
+    def test_delete_ai_result(self):
+        note_id = self.repository.add("Python", "Treść")
+
+        self.repository.save_ai_result(
+            note_id, "tags", "Python, aplikacje, dane",
+            "qwen2.5:3b", "2026-12-19 19:00:00"
+        )
+
+        self.repository.delete(note_id)
+
+        self.assertIsNone(
+            self.repository.get_ai_result(note_id, "tags")
+        )
+
+    def test_ai_result_persistence(self):
+        note_id = self.repository.add("Python", "Treść")
+
+        self.repository.save_ai_result(
+            note_id, "summary", "Streszczenie",
+            "qwen2.5:3b", "2026-12-19 19:00:00"
+        )
+
+        repository = NoteRepository(self.db_path)
+        repository.initialize()
+
+        result = repository.get_ai_result(note_id, "summary")
+        self.assertEqual(result["result"], "Streszczenie")
+
 
 if __name__ == "__main__":
     unittest.main()

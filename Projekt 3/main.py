@@ -1,17 +1,28 @@
+import json
 import tkinter as tk
 from pathlib import Path
+
 from database.repository import NoteRepository
+from services.llm_service import LocalNoteAssistant
 from app_gui import NoteApp
 
 
 def main():
-    db_path = Path(__file__).parent / "notes.db"
+    directory = Path(__file__).parent
 
-    repository = NoteRepository(db_path)
+    with open(directory / "config.json", encoding="utf-8") as file:
+        config = json.load(file)
+
+    repository = NoteRepository(directory / "notes.db")
     repository.initialize()
 
+    assistant = LocalNoteAssistant(
+        config["model"],
+        config["timeout_seconds"]
+    )
+
     root = tk.Tk()
-    app = NoteApp(root, repository)
+    app = NoteApp(root, repository, assistant)
     root.mainloop()
 
 
