@@ -24,3 +24,19 @@ Aplikacja desktopowa do analizy, czyszczenia i wizualizacji danych CSV z wykorzy
 - Dokumentacja techniczna i raport testów
 
 [Przejdź do Projektu 2](./Projekt%202/README.md)
+
+## Projekt 3 – Inteligentny notatnik lokalny
+
+Aplikacja desktopowa do zarządzania notatkami z wykorzystaniem
+bazy danych SQLite oraz lokalnego modelu językowego Ollama.
+
+- Interfejs graficzny Tkinter/ttk
+- Tworzenie, edytowanie, usuwanie i wyszukiwanie notatek
+- Lokalna baza danych SQLite
+- Generowanie streszczeń, tagów i najważniejszych informacji
+- Integracja z modelem Qwen 2.5 3B
+- Wielowątkowość i obsługa błędów
+- Testy automatyczne (29 testów OK)
+- Dokumentacja techniczna i raport testów
+
+[Przejdź do Projektu 3](./Projekt%203)
